@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<title>AI秘書 看板（タスク台帳）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f8fc; --card:#fff; --ink:#1b2a3d; --sub:#6b7d93; --dim:#9aa9ba; --line:#edf2f8; --track:#e6eef7;
+    --blue:#2563c9; --bar:#4b8fe0; --ring:#c5d3e3; --red:#d93a5b; --amber:#c27a00; --green:#2b9a6b; --violet:#7a5cd6;
+    --shadow:0 1px 3px rgba(27,42,61,.08);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg)}
+  body{font-family:Inter,"Noto Sans JP",system-ui,sans-serif;color:var(--ink);font-size:14px;line-height:1.5;font-weight:400}
+  button{font:inherit;color:inherit;cursor:pointer}
+  h1,h2,h3{margin:0;font-weight:700}
+  .wrap{max-width:560px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .date{font-size:12px;color:var(--sub)}
+  h1{font-size:19px;line-height:1.35}
+  .sync{font-size:11px;border-radius:999px;padding:4px 10px;background:#e8eef5;color:var(--sub);border:0;white-space:nowrap}
+  .sync.on{background:#e3f5ec;color:var(--green)}
+  .sync.err{background:#fbe8ec;color:var(--red)}
+  .notice{display:none;background:#fff7e6;color:#8a5a00;border-radius:12px;padding:10px 12px;font-size:12px}
+
+  .login{display:none;flex-direction:column;gap:10px;align-items:flex-start;background:#fff;border-radius:16px;padding:16px;box-shadow:var(--shadow);font-size:13px}
+  .login button{border:0;background:var(--blue);color:#fff;border-radius:10px;padding:10px 16px;font-size:14px}
+  .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .tile{background:var(--card);border:0;border-radius:14px;padding:12px 10px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;text-align:left}
+  .tile .n{font-size:24px;font-weight:600;line-height:1.2}
+  .tile .l{font-size:11px;font-weight:700;color:var(--sub)}
+  .tile.on{outline:2px solid var(--blue)}
+
+  .tabs{display:flex;gap:4px;background:var(--track);border-radius:12px;padding:4px;overflow-x:auto}
+  .tabs button{flex:1;border:0;border-radius:9px;background:transparent;color:var(--sub);font-size:13px;padding:8px 6px;white-space:nowrap}
+  .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(27,42,61,.08)}
+  .who{display:flex;gap:6px;flex-wrap:wrap}
+  .who button{border:1px solid #d9e4f0;background:#fff;border-radius:999px;padding:3px 12px;font-size:12px;color:var(--sub)}
+  .who button.on{border-color:var(--blue);color:var(--blue);background:#eef4fc}
+
+  .list{display:flex;flex-direction:column;gap:10px}
+  .filterbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub)}
+  .filterbar button{border:0;background:none;color:var(--blue);font-size:12px}
+  .card{background:var(--card);border-radius:16px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;border:1.5px solid transparent}
+  .card.open{border-color:#b9d3f0}
+  .head{display:flex;flex-direction:column;gap:8px;border:0;background:none;padding:0;text-align:left;width:100%}
+  .meta{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--sub)}
+  .due.over{color:var(--red)} .due.soon{color:var(--amber)}
+  .title{font-size:15px;font-weight:700;line-height:1.4}
+  .prog{display:flex;align-items:center;gap:8px}
+  .track{flex:1;height:6px;background:var(--track);border-radius:6px;overflow:hidden}
+  .fill{height:6px;background:var(--bar);border-radius:6px}
+  .frac{font-size:11px;color:var(--sub);min-width:26px;text-align:right}
+  .flags{display:flex;gap:6px;flex-wrap:wrap}
+  .flag{font-size:11px;border-radius:999px;padding:1px 8px}
+  .flag.over{background:#fbe8ec;color:var(--red)} .flag.wait{background:#efeafb;color:var(--violet)}
+
+  .body{display:none;flex-direction:column;border-top:1px solid var(--line);padding-top:4px}
+  .card.open .body{display:flex}
+  .info{font-size:12px;color:var(--sub);padding:6px 0 4px;white-space:pre-wrap;word-break:break-all}
+  .info b{font-weight:700;color:var(--ink)}
+  .info a,.sd a{color:var(--blue)}
+  .sub{display:flex;flex-direction:column}
+  .srow{display:flex;align-items:center;gap:2px}
+  .stbtn{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px 0;border:0;background:none;text-align:left}
+  .headrow{display:flex;align-items:flex-start;gap:4px}
+  .headrow .head{flex:1;min-width:0}
+  .chk{width:36px;height:36px;margin:-6px 0 -6px -8px;border:0;background:none;display:flex;align-items:center;justify-content:center;flex:none;border-radius:50%}
+  .chk:hover .dot{border-color:var(--bar)}
+  .chk:active{background:#eef4fc}
+  .headrow .chk{margin-top:14px}
+  .dot.saving{animation:blink .8s infinite}
+  @keyframes blink{50%{opacity:.35}}
+  .dot.完了{position:relative}
+  .dot.完了::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:#1b2a3d;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;display:flex;gap:14px;align-items:center;justify-content:space-between;width:calc(100% - 32px);max-width:440px;box-sizing:border-box;box-shadow:0 6px 24px rgba(27,42,61,.25);transition:transform .2s;z-index:5}
+  .toast.on{transform:translate(-50%,0)}
+  .toast button{border:0;background:none;color:#8fc0ff;font-size:13px;white-space:nowrap}
+  .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid var(--ring)}
+  .dot.進行中{border-color:var(--bar)}
+  .dot.確認待ち{border-color:var(--violet)}
+  .dot.保留{border-style:dashed}
+  .dot.完了{background:var(--bar);border-color:var(--bar)}
+  .stext{font-size:13px;flex:1;min-width:0}
+  .sub.done .stext{color:var(--dim);text-decoration:line-through}
+  .who-s{font-size:11px;color:var(--sub);flex:none}
+  .sdate{font-size:11px;color:var(--sub);flex:none}
+  .sdate.over{color:var(--red)} .sdate.soon{color:var(--amber)}
+  .sd{display:none;font-size:12px;color:var(--sub);padding:0 0 8px 26px;white-space:pre-wrap;word-break:break-all}
+  .sub.open .sd{display:block}
+  .more{border:0;background:none;color:var(--blue);font-size:12px;padding:6px 0 2px;text-align:left}
+  .empty{text-align:center;color:var(--dim);font-size:13px;padding:24px 0}
+
+  .log{background:var(--card);border-radius:16px;padding:14px;box-shadow:var(--shadow)}
+  .log h2{font-size:13px;color:var(--sub)}
+  .log ul{list-style:none;margin:8px 0 0;padding:0}
+  .log li{display:flex;gap:10px;font-size:12px;padding:6px 0;border-top:1px solid var(--line)}
+  .log li:first-child{border-top:0}
+  .log .d{color:var(--sub);flex:0 0 38px}
+  .log .m{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="date" id="date"></div>
+      <h1 id="greet">おはようございます、一宮さん</h1>
+    </div>
+    <button class="sync" id="sync" title="今すぐ更新">接続中…</button>
+  </div>
+  <div class="notice" id="notice"></div>
+
+  <div class="login" id="login"><span>タスク台帳を見るには、Googleアカウントでログインしてください。</span><button id="loginBtn">Googleでログイン</button></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="who" id="who">
+    <button class="on" data-who="">全員</button>
+    <button data-who="一宮">一宮</button>
+    <button data-who="社員">社員</button>
+    <button data-who="AI">AI</button>
+  </div>
+  <div class="list" id="list"></div>
+
+  <section class="log">
+    <h2>最近の更新</h2>
+    <ul id="log"></ul>
+  </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const SHEET_ID="1j9gf4zwArNGePljKSur6UsLe_OU-Q9mmM3Mk5gzwFP0";
+const RANGE="タスク台帳!A1:N500";
+const TABS=[{k:"進行中",l:"作業中"},{k:"確認待ち",l:"判断待ち"},{k:"未着手",l:"未着手"},{k:"保留",l:"保留"},{k:"完了",l:"完了"}];
+const ORDER={"確認待ち":0,"進行中":1,"未着手":2,"保留":3,"完了":4};
+const ALERTS=[
+  {k:"overdue",l:"期限切れ",c:"var(--red)",f:t=>t.overdue},
+  {k:"soon",l:"3日以内",c:"var(--amber)",f:t=>t.soon},
+  {k:"waiting",l:"確認待ち",c:"var(--blue)",f:t=>t.waiting},
+  {k:"stale",l:"停滞",c:"var(--sub)",f:t=>t.stale}
+];
+const state={tasks:[],parents:[],byId:{},tab:"進行中",who:"",alert:"",open:new Set(),openSub:new Set(),showAll:new Set(),saving:new Set(),prevStatus:{}};
+
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e}
+function parseDate(v){
+  if(v==null||v==="") return null;
+  const s=String(v).trim();
+  if(/^\d{5}$/.test(s)){const d=new Date(Date.UTC(1899,11,30)+Number(s)*86400000); return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());}
+  const m=s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  return m?new Date(+m[1],+m[2]-1,+m[3]):null;
+}
+const fmt=d=>d?`${d.getMonth()+1}/${d.getDate()}`:"—";
+function today(){const n=new Date(); return new Date(n.getFullYear(),n.getMonth(),n.getDate())}
+const days=(a,b)=>Math.round((b-a)/86400000);
+
+function toTasks(values){
+  if(!Array.isArray(values)||values.length<2) return [];
+  const td=today();
+  return values.slice(1).map((r,i)=>({r,row:i+2})).filter(x=>x.r&&x.r[0]).map(({r,row})=>{
+    const g=i=>(r[i]==null?"":String(r[i]).trim());
+    const t={row,id:g(0),task:g(2),cat:g(3),kind:g(4),owner:g(5),dueRaw:g(7),status:g(8)||"未着手",prio:g(9),next:g(10),out:g(11),upd:parseDate(g(12)),memo:g(13)};
+    t.due=parseDate(t.dueRaw);
+    t.tentative=/仮/.test(t.dueRaw)||/期限は仮/.test(t.memo);
+    const mm=t.memo.match(/親[：:]\s*(T-\d+)/), pm=t.id.match(/^(T-\d+)-\d+/);
+    t.parentId=pm?(mm?mm[1]:pm[1]):null;
+    const open=t.status!=="完了"&&t.status!=="保留";
+    t.overdue=!!(open&&t.due&&t.due<td);
+    t.soon=!!(open&&t.due&&!t.overdue&&days(td,t.due)<=3);
+    t.stale=!!(open&&t.upd&&days(t.upd,td)>=7);
+    t.waiting=t.status==="確認待ち";
+    return t;
+  });
+}
+function build(values){
+  const tasks=toTasks(values), byId={};
+  tasks.forEach(t=>{byId[t.id]=t; t.subs=[];});
+  const parents=[];
+  tasks.forEach(t=>{ if(t.parentId&&byId[t.parentId]&&t.parentId!==t.id) byId[t.parentId].subs.push(t); else parents.push(t); });
+  parents.forEach(p=>p.subs.sort((a,b)=>a.id.localeCompare(b.id)));
+  Object.assign(state,{tasks,parents,byId});
+}
+function extractValues(p){
+  if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){return null}}
+  if(p&&Array.isArray(p.values)) return p.values;
+  if(p&&Array.isArray(p.content)) for(const c of p.content){ if(c&&typeof c.text==="string"){ try{const j=JSON.parse(c.text); if(Array.isArray(j.values)) return j.values;}catch(e){} } }
+  if(p&&p.structuredContent&&Array.isArray(p.structuredContent.values)) return p.structuredContent.values;
+  return null;
+}
+function linkify(box,text){
+  String(text).split(/(https:\/\/[^\s）)]+)/g).forEach(part=>{
+    if(/^https:\/\//.test(part)){const a=el("a",null,part.length>44?part.slice(0,44)+"…":part); a.href=part; a.target="_blank"; a.rel="noopener"; a.onclick=e=>e.stopPropagation(); box.appendChild(a);}
+    else if(part) box.appendChild(document.createTextNode(part));
+  });
+}
+const fam=p=>[p,...p.subs];
+const whoOK=t=>!state.who||t.kind===state.who;
+
+/* header */
+function renderHead(){
+  const n=new Date(), w="日月火水木金土"[n.getDay()], h=n.getHours();
+  $("date").textContent=`${n.getMonth()+1}月${n.getDate()}日（${w}）`;
+  $("greet").textContent=(h<11?"おはようございます":h<18?"こんにちは":"おつかれさまです")+"、一宮さん";
+}
+function renderTiles(){
+  const box=$("tiles"); box.textContent="";
+  const base=state.tasks.filter(whoOK);
+  ALERTS.forEach(a=>{
+    const n=base.filter(a.f).length;
+    const b=el("button","tile"+(state.alert===a.k?" on":""));
+    const num=el("span","n",String(n)); num.style.color=n?a.c:"var(--dim)";
+    b.appendChild(num); b.appendChild(el("span","l",a.l));
+    b.onclick=()=>{state.alert=state.alert===a.k?"":a.k; render();};
+    box.appendChild(b);
+  });
+}
+function renderTabs(){
+  const box=$("tabs"); box.textContent="";
+  const ps=state.parents.filter(p=>fam(p).some(whoOK));
+  TABS.forEach(t=>{
+    const n=ps.filter(p=>p.status===t.k).length;
+    const b=el("button",state.tab===t.k&&!state.alert?"on":"",`${t.l} ${n}`);
+    b.onclick=()=>{state.tab=t.k; state.alert=""; render();};
+    box.appendChild(b);
+  });
+}
+
+/* complete */
+function chk(t){
+  const b=el("button","chk");
+  const done=t.status==="完了";
+  b.setAttribute("aria-label",done?`${t.id}を未完了に戻す`:`${t.id}を完了にする`);
+  b.appendChild(el("span","dot "+t.status+(state.saving.has(t.id)?" saving":"")));
+  b.onclick=e=>{e.stopPropagation(); toggleDone(t);};
+  return b;
+}
+function todayStr(){const d=new Date(); return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}`}
+async function writeStatus(t,status){
+  const v=await api("GET",`/values/${encodeURIComponent("タスク台帳!A"+t.row)}`);
+  const idNow=v.values&&v.values[0]&&String(v.values[0][0]).trim();
+  if(idNow!==t.id) throw new Error("rowmoved");
+  await api("POST","/values:batchUpdate",{valueInputOption:"USER_ENTERED",data:[
+    {range:`タスク台帳!I${t.row}`,values:[[status]]},
+    {range:`タスク台帳!M${t.row}`,values:[[todayStr()]]}]});
+}
+async function toggleDone(t){
+  if(state.saving.has(t.id)) return;
+  const prev=t.status;
+  const next=prev==="完了"?(state.prevStatus[t.id]||"進行中"):"完了";
+  if(next==="完了") state.prevStatus[t.id]=prev;
+  t.status=next; t.upd=today(); state.saving.add(t.id); render();
+  try{
+    await writeStatus(t,next);
+    state.saving.delete(t.id); render(); setTimeout(loadOnce,800);
+    toast(next==="完了"?`「${t.task}」を完了にしました`:`「${t.task}」を${next}に戻しました`, next==="完了"?()=>toggleDone(t):null);
+  }catch(e){
+    t.status=prev; state.saving.delete(t.id); render();
+    toast(e&&/rowmoved/.test(e.message||"")?"台帳の行が動いたため保存を止めました。更新してからもう一度どうぞ":"保存できませんでした（台帳への書き込み許可を確認してください）");
+    if(e&&/rowmoved/.test(e.message||"")) loadOnce();
+  }
+}
+let toastTimer=null;
+function toast(msg,undo){
+  const t=$("toast"); t.textContent="";
+  t.appendChild(el("span",null,msg));
+  if(undo){const b=el("button",null,"元に戻す"); b.onclick=()=>{t.classList.remove("on"); undo();}; t.appendChild(b);}
+  t.classList.add("on"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("on"),5000);
+}
+
+/* list */
+function subRow(s,showParent){
+  const w=el("div","sub"+(s.status==="完了"?" done":"")+(state.openSub.has(s.id)?" open":""));
+  const r=el("div","srow");
+  r.appendChild(chk(s));
+  const tb=el("button","stbtn");
+  const tx=el("span","stext",s.task);
+  if(showParent&&s.parentId&&state.byId[s.parentId]){tx.appendChild(document.createElement("br")); const pp=el("span","who-s","↳ "+state.byId[s.parentId].task); tx.appendChild(pp);}
+  tb.appendChild(tx);
+  if(s.kind&&s.kind!=="一宮") tb.appendChild(el("span","who-s",s.owner||s.kind));
+  if(s.status!=="完了"&&s.due) tb.appendChild(el("span","sdate"+(s.overdue?" over":s.soon?" soon":""),fmt(s.due)));
+  tb.onclick=()=>{state.openSub.has(s.id)?state.openSub.delete(s.id):state.openSub.add(s.id); w.classList.toggle("open");};
+  r.appendChild(tb);
+  w.appendChild(r);
+  const d=el("div","sd");
+  d.appendChild(document.createTextNode(`${s.id}・${s.status}・${s.owner||"—"}\n`));
+  if(s.next&&s.next!=="―") d.appendChild(document.createTextNode("次："+s.next+"\n"));
+  if(s.out){d.appendChild(document.createTextNode("成果物：")); linkify(d,s.out); d.appendChild(document.createTextNode("\n"));}
+  if(s.memo){d.appendChild(document.createTextNode("メモ：")); linkify(d,s.memo);}
+  w.appendChild(d);
+  return w;
+}
+function card(p){
+  const isOpen=state.open.has(p.id);
+  const c=el("div","card"+(isOpen?" open":""));
+  const h=el("button","head");
+  const meta=el("div","meta");
+  meta.appendChild(el("span",null,`${p.id}・${p.owner||p.kind||"—"}`));
+  if(p.status==="完了") meta.appendChild(el("span",null,"完了 "+fmt(p.upd)));
+  else meta.appendChild(el("span","due"+(p.overdue?" over":p.soon?" soon":""),(p.overdue?"期限切れ ":"期限 ")+fmt(p.due)+(p.tentative&&p.due?"（仮）":"")));
+  h.appendChild(meta);
+  h.appendChild(el("div","title",p.task));
+  if(p.subs.length){
+    const done=p.subs.filter(s=>s.status==="完了").length;
+    const pr=el("div","prog"), tr=el("div","track"), f=el("div","fill");
+    f.style.width=Math.round(done/p.subs.length*100)+"%"; tr.appendChild(f); pr.appendChild(tr);
+    pr.appendChild(el("span","frac",`${done}/${p.subs.length}`)); h.appendChild(pr);
+    const nO=p.subs.filter(s=>s.overdue).length, nW=p.subs.filter(s=>s.waiting).length;
+    if(nO||nW){const fl=el("div","flags"); if(nO) fl.appendChild(el("span","flag over",`期限切れ ${nO}`)); if(nW) fl.appendChild(el("span","flag wait",`確認待ち ${nW}`)); h.appendChild(fl);}
+  }
+  h.onclick=()=>{isOpen?state.open.delete(p.id):state.open.add(p.id); renderList();};
+  const hr=el("div","headrow"); hr.appendChild(chk(p)); hr.appendChild(h);
+  c.appendChild(hr);
+
+  const body=el("div","body");
+  const info=el("div","info");
+  if(p.next&&p.next!=="―"){info.appendChild(el("b",null,"次のアクション　")); info.appendChild(document.createTextNode(p.next+"\n"));}
+  if(p.out){info.appendChild(el("b",null,"成果物　")); linkify(info,p.out); info.appendChild(document.createTextNode("\n"));}
+  if(p.memo){info.appendChild(el("b",null,"メモ　")); linkify(info,p.memo);}
+  if(info.childNodes.length) body.appendChild(info);
+  const subs=[...p.subs].sort((a,b)=>(ORDER[a.status]??9)-(ORDER[b.status]??9)||a.id.localeCompare(b.id));
+  const all=state.showAll.has(p.id), shown=all?subs:subs.slice(0,5);
+  shown.forEach(s=>body.appendChild(subRow(s,false)));
+  if(subs.length>shown.length){const m=el("button","more",`ほか${subs.length-shown.length}件を表示`); m.onclick=()=>{state.showAll.add(p.id); renderList();}; body.appendChild(m);}
+  c.appendChild(body);
+  return c;
+}
+function renderList(){
+  const box=$("list"); box.textContent="";
+  if(state.alert){
+    const a=ALERTS.find(x=>x.k===state.alert);
+    const items=state.tasks.filter(t=>whoOK(t)&&a.f(t)).sort((x,y)=>(x.due||new Date(9999,0))-(y.due||new Date(9999,0)));
+    const bar=el("div","filterbar"); bar.appendChild(el("span",null,`${a.l}：${items.length}件（サブタスク含む）`));
+    const x=el("button",null,"解除"); x.onclick=()=>{state.alert=""; render();}; bar.appendChild(x); box.appendChild(bar);
+    const c=el("div","card"); c.style.gap="0";
+    if(!items.length) c.appendChild(el("div","empty","該当なし"));
+    items.forEach(t=>c.appendChild(subRow(t,true)));
+    box.appendChild(c); return;
+  }
+  let ps=state.parents.filter(p=>p.status===state.tab&&fam(p).some(whoOK));
+  if(state.tab==="完了") ps.sort((a,b)=>(b.upd||0)-(a.upd||0));
+  else ps.sort((a,b)=>{const oa=fam(a).some(t=>t.overdue), ob=fam(b).some(t=>t.overdue); if(oa!==ob) return oa?-1:1; return (a.due||new Date(9999,0))-(b.due||new Date(9999,0));});
+  if(!ps.length){box.appendChild(el("div","empty",state.tasks.length?"このタブのタスクはありません":"台帳を読み込んでいます…")); return;}
+  ps.forEach(p=>box.appendChild(card(p)));
+}
+function renderLog(){
+  const ul=$("log"); ul.textContent="";
+  const rec=state.tasks.filter(t=>t.upd&&whoOK(t)).sort((a,b)=>b.upd-a.upd||b.id.localeCompare(a.id)).slice(0,6);
+  if(!rec.length){ul.appendChild(el("li",null,"—")); return;}
+  rec.forEach(t=>{const li=el("li"); li.appendChild(el("span","d",fmt(t.upd))); li.appendChild(el("span","m",`${t.id}［${t.status}］${t.task}`)); ul.appendChild(li);});
+}
+function render(){renderHead(); renderTiles(); renderTabs(); renderList(); renderLog();}
+
+document.querySelectorAll("#who button").forEach(b=>b.onclick=()=>{
+  state.who=b.dataset.who; document.querySelectorAll("#who button").forEach(x=>x.classList.toggle("on",x===b)); render();
+});
+
+function setSync(text,cls){const s=$("sync"); s.textContent=text; s.className="sync "+(cls||"");}
+function notice(t){const n=$("notice"); n.textContent=t||""; n.style.display=t?"block":"none";}
+function apply(payload,when){
+  const v=extractValues(payload);
+  if(!v){setSync("読み込めません","err"); return;}
+  build(v);
+  const t=when?new Date(when):new Date();
+  setSync(`● 同期 ${t.getHours()}:${String(t.getMinutes()).padStart(2,"0")}`,"on");
+  notice(""); render();
+}
+/* ---- Google ログインと Sheets API ---- */
+const CLIENT_ID="__GOOGLE_CLIENT_ID__";
+const SCOPE="https://www.googleapis.com/auth/spreadsheets";
+const mcpRef=true;
+let token=null, tokenExp=0, tokenClient=null, pending=[];
+function getToken(interactive){
+  return new Promise((res,rej)=>{
+    if(token&&Date.now()<tokenExp) return res(token);
+    if(!tokenClient) return rej(new Error("noauth"));
+    pending.push({res,rej});
+    tokenClient.requestAccessToken({prompt:interactive?"":"none"});
+  });
+}
+function initAuth(){
+  if(!(window.google&&google.accounts&&google.accounts.oauth2)){ setTimeout(initAuth,200); return; }
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>{
+    const q=pending; pending=[];
+    if(r.error){ q.forEach(p=>p.rej(new Error(r.error))); showLogin(); return; }
+    token=r.access_token; tokenExp=Date.now()+(Number(r.expires_in||3600)-120)*1000;
+    try{localStorage.setItem("ai-kanban-signed","1")}catch(e){}
+    hideLogin(); q.forEach(p=>p.res(token));
+  },error_callback:()=>{const q=pending; pending=[]; q.forEach(p=>p.rej(new Error("popup"))); showLogin();}});
+  let signed=false; try{signed=localStorage.getItem("ai-kanban-signed")==="1"}catch(e){}
+  if(signed) loadOnce(); else showLogin();
+}
+async function api(method,path,body){
+  const tk=await getToken(false);
+  const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}${path}`,{method,headers:{Authorization:"Bearer "+tk,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){ token=null; throw new Error("noauth"); }
+  if(!r.ok) throw new Error("http"+r.status);
+  return r.json();
+}
+function showLogin(){ setSync("未ログイン","err"); $("login").style.display="flex"; }
+function hideLogin(){ $("login").style.display="none"; }
+async function loadOnce(){
+  try{ setSync("更新中…"); const v=await api("GET",`/values/${encodeURIComponent(RANGE)}?valueRenderOption=FORMATTED_VALUE`); apply({values:v.values||[]},null); }
+  catch(e){ if(/noauth|popup|interaction|consent/.test(e.message||"")) showLogin(); else setSync("読み込み失敗","err"); }
+}
+$("loginBtn").onclick=()=>{ getToken(true).then(()=>loadOnce()).catch(()=>showLogin()); };
+$("sync").onclick=loadOnce;
+render(); initAuth();
+setInterval(()=>{ if(token&&!document.hidden&&!state.saving.size) loadOnce(); },60000);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&token) loadOnce(); });
+</script>
+</body>
+</html>
