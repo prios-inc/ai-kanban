@@ -79,8 +79,8 @@
   @keyframes blink{50%{opacity:.35}}
   .dot.完了{position:relative}
   .dot.完了::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-  .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:#1b2a3d;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;display:flex;gap:14px;align-items:center;justify-content:space-between;width:calc(100% - 32px);max-width:440px;box-sizing:border-box;box-shadow:0 6px 24px rgba(27,42,61,.25);transition:transform .2s;z-index:5}
-  .toast.on{transform:translate(-50%,0)}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:#1b2a3d;color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;display:flex;gap:14px;align-items:center;justify-content:space-between;width:calc(100% - 32px);max-width:440px;box-sizing:border-box;box-shadow:0 6px 24px rgba(27,42,61,.25);transition:transform .2s;z-index:5;visibility:hidden}
+  .toast.on{transform:translate(-50%,0);visibility:visible}
   .toast button{border:0;background:none;color:#8fc0ff;font-size:13px;white-space:nowrap}
   .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid var(--ring)}
   .dot.進行中{border-color:var(--bar)}
@@ -346,7 +346,7 @@ function renderList(){
   let ps=state.parents.filter(p=>p.status===state.tab&&fam(p).some(whoOK));
   if(state.tab==="完了") ps.sort((a,b)=>(b.upd||0)-(a.upd||0));
   else ps.sort((a,b)=>{const oa=fam(a).some(t=>t.overdue), ob=fam(b).some(t=>t.overdue); if(oa!==ob) return oa?-1:1; return (a.due||new Date(9999,0))-(b.due||new Date(9999,0));});
-  if(!ps.length){box.appendChild(el("div","empty",state.tasks.length?"このタブのタスクはありません":"台帳を読み込んでいます…")); return;}
+  if(!ps.length){box.appendChild(el("div","empty",state.tasks.length?"このタブのタスクはありません":(token?"台帳を読み込んでいます…":"ログインすると表示されます"))); return;}
   ps.forEach(p=>box.appendChild(card(p)));
 }
 function renderLog(){
