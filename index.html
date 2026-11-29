@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="AI秘書">
+<meta name="theme-color" content="#f4f8fc">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <title>AI秘書 看板（タスク台帳）</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,6 +35,17 @@
 
   .login{display:none;flex-direction:column;gap:10px;align-items:flex-start;background:#fff;border-radius:16px;padding:16px;box-shadow:var(--shadow);font-size:13px}
   .login button{border:0;background:var(--blue);color:#fff;border-radius:10px;padding:10px 16px;font-size:14px}
+  .add{background:var(--card);border-radius:16px;padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+  .add>label{font-size:13px;font-weight:700}
+  .add textarea{width:100%;border:1px solid #d9e4f0;border-radius:10px;padding:10px;font:inherit;font-size:15px;resize:vertical;min-height:48px;background:#fbfdff}
+  .add textarea:focus,.add input:focus,.add select:focus{outline:2px solid #b9d3f0;border-color:var(--bar)}
+  .addrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+  .addrow label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--sub)}
+  .addrow input,.addrow select{border:1px solid #d9e4f0;border-radius:8px;padding:7px 8px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+  .addrow button{margin-left:auto;border:0;background:var(--blue);color:#fff;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700}
+  .addrow button:disabled{opacity:.5}
+  .addnote{font-size:11px;color:var(--sub)}
+  .flag.ai{background:#e8f1fb;color:var(--blue)}
   .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .tile{background:var(--card);border:0;border-radius:14px;padding:12px 10px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;text-align:left}
   .tile .n{font-size:24px;font-weight:600;line-height:1.2}
@@ -119,6 +134,16 @@
 
   <div class="login" id="login"><span>タスク台帳を見るには、Googleアカウントでログインしてください。</span><button id="loginBtn">Googleでログイン</button></div>
   <div class="tiles" id="tiles"></div>
+  <form class="add" id="addForm">
+    <label for="goal">ゴールを追加</label>
+    <textarea id="goal" rows="2" placeholder="例：12月中にCAを2名採用する"></textarea>
+    <div class="addrow">
+      <label>期限<input type="date" id="due"></label>
+      <label>担当<select id="kind"><option>一宮</option><option>社員</option><option>AI</option></select></label>
+      <button type="submit" id="addBtn">追加</button>
+    </div>
+    <div class="addnote">AIが1時間以内に3つ（多くても5つ）のステップに分けて、看板に入れます</div>
+  </form>
   <div class="tabs" id="tabs"></div>
   <div class="who" id="who">
     <button class="on" data-who="">全員</button>
@@ -246,7 +271,7 @@ async function writeStatus(t,status){
   const v=await api("GET",`/values/${encodeURIComponent("タスク台帳!A"+t.row)}`);
   const idNow=v.values&&v.values[0]&&String(v.values[0][0]).trim();
   if(idNow!==t.id) throw new Error("rowmoved");
-  await api("POST","/values:batchUpdate",{valueInputOption:"USER_ENTERED",data:[
+  await api("POST","/values:batchUpdate",{valueInputOption:"RAW",data:[
     {range:`タスク台帳!I${t.row}`,values:[[status]]},
     {range:`タスク台帳!M${t.row}`,values:[[todayStr()]]}]});
 }
@@ -314,6 +339,7 @@ function card(p){
     const nO=p.subs.filter(s=>s.overdue).length, nW=p.subs.filter(s=>s.waiting).length;
     if(nO||nW){const fl=el("div","flags"); if(nO) fl.appendChild(el("span","flag over",`期限切れ ${nO}`)); if(nW) fl.appendChild(el("span","flag wait",`確認待ち ${nW}`)); h.appendChild(fl);}
   }
+  if(/【分解待ち】/.test(p.memo)){const fl=el("div","flags"); fl.appendChild(el("span","flag ai","AIが分解中")); h.appendChild(fl);}
   h.onclick=()=>{isOpen?state.open.delete(p.id):state.open.add(p.id); renderList();};
   const hr=el("div","headrow"); hr.appendChild(chk(p)); hr.appendChild(h);
   c.appendChild(hr);
@@ -411,6 +437,29 @@ async function loadOnce(){
 }
 $("loginBtn").onclick=()=>{ getToken(true).then(()=>loadOnce()).catch(()=>showLogin()); };
 $("sync").onclick=loadOnce;
+function nextId(){ let m=0; state.tasks.forEach(t=>{const x=t.id.match(/^T-(\d{4})$/); if(x) m=Math.max(m,+x[1]);}); return "T-"+String(m+1).padStart(4,"0"); }
+$("addForm").onsubmit=async e=>{
+  e.preventDefault();
+  const goal=$("goal").value.trim(); if(!goal) return;
+  const btn=$("addBtn"); btn.disabled=true; btn.textContent="追加中…";
+  try{
+    const v=await api("GET",`/values/${encodeURIComponent(RANGE)}?valueRenderOption=FORMATTED_VALUE`);
+    build(v.values||[]);
+    const id=nextId(), d=todayStr();
+    const due=$("due").value?$("due").value.replace(/-/g,"/"):"";
+    const kind=$("kind").value, owner=kind==="一宮"?"一宮勇希":"";
+    await api("POST",`/values/${encodeURIComponent("タスク台帳!A1:N1")}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      {values:[[id,d,goal,"",kind,owner,"一宮",due,"未着手","中","AIが分解中（1時間以内）","",d,"【分解待ち】看板から追加"+(due?"":"。期限は未設定")]]});
+    $("goal").value=""; $("due").value="";
+    state.tab="未着手"; state.alert="";
+    await loadOnce();
+    state.open.add(id); renderList();
+    toast(`${id}を追加しました。AIが3つほどに分けます`);
+  }catch(err){
+    if(/noauth|popup/.test(err.message||"")) showLogin();
+    toast("追加できませんでした。ログインを確認してください");
+  }finally{ btn.disabled=false; btn.textContent="追加"; }
+};
 render(); initAuth();
 setInterval(()=>{ if(token&&!document.hidden&&!state.saving.size) loadOnce(); },60000);
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&token) loadOnce(); });
